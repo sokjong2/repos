@@ -1,0 +1,3 @@
+faster-whisper==1.2.1
+# faster-whisper 1.2.1은 av 19에서 소리 파일을 열지 못한다.
+av==16.1.0

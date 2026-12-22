@@ -80,6 +80,21 @@ function listClips(folder: Directory): Clip[] {
     .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
 }
 
+// 조각의 텍스트는 소리 파일 옆에 같은 이름의 .txt로 둔다. 녹음이 지워질 때 함께 지워진다.
+function transcriptFile(clip: Clip): File {
+  return new File(clip.uri.replace(/\.m4a$/, '.txt'));
+}
+
+/** 저장해 둔 텍스트를 읽는다. 아직 바꾸지 않았으면 null */
+export async function readTranscript(clip: Clip): Promise<string | null> {
+  const file = transcriptFile(clip);
+  return file.exists ? file.text() : null;
+}
+
+export async function saveTranscript(clip: Clip, text: string): Promise<void> {
+  await transcriptFile(clip).write(text);
+}
+
 /** 보관 기간이 지난 녹음을 지운다. */
 export function deleteExpiredRecordings(now = Date.now()): void {
   for (const entry of openDirectory().list()) {

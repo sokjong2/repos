@@ -39,3 +39,5 @@ dist/
 .expo/
 .DS_Store
 Thumbs.db
+.venv/
+__pycache__/

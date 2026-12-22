@@ -9,8 +9,11 @@ export function formatDuration(ms: number): string {
 
 export function formatStartedAt(date: Date): string {
   const weekday = '일월화수목금토'[date.getDay()];
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${weekday}) ${formatClock(date)}`;
+}
+
+export function formatClock(date: Date): string {
   const hour = date.getHours();
   const minute = String(date.getMinutes()).padStart(2, '0');
-  const clock = `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${minute}`;
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${weekday}) ${clock}`;
+  return `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${minute}`;
 }

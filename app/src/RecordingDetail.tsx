@@ -2,9 +2,10 @@ import { useAudioPlaylist, useAudioPlaylistStatus } from 'expo-audio';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatDuration, formatStartedAt } from './format';
+import { formatClock, formatDuration, formatStartedAt } from './format';
 import type { Recording } from './recordings';
 import { RED, useColors } from './theme';
+import { useTranscript } from './useTranscript';
 
 type Props = {
   recording: Recording;
@@ -57,9 +58,7 @@ export function RecordingDetail({ recording, onClose }: Props) {
       </View>
 
       <ScrollView style={styles.transcript} contentContainerStyle={styles.transcriptContent}>
-        <Text style={[styles.placeholder, { color: colors.muted }]}>
-          텍스트 변환은 아직 준비 중이에요
-        </Text>
+        <Transcript recording={recording} />
       </ScrollView>
 
       <View style={[styles.player, { backgroundColor: colors.card }]}>
@@ -91,13 +90,62 @@ export function RecordingDetail({ recording, onClose }: Props) {
   );
 }
 
+function Transcript({ recording }: { recording: Recording }) {
+  const colors = useColors();
+  const { texts, state, retry } = useTranscript(recording);
+  const doneCount = texts.filter((text) => text !== null).length;
+  const hasText = texts.some((text) => text);
+
+  return (
+    <>
+      {recording.clips.map((clip, index) =>
+        texts[index] ? (
+          <View key={clip.uri} style={styles.paragraph}>
+            <Text style={[styles.time, { color: colors.muted }]}>
+              {formatClock(clip.startedAt)}
+            </Text>
+            <Text selectable style={[styles.text, { color: colors.text }]}>
+              {texts[index]}
+            </Text>
+          </View>
+        ) : null
+      )}
+
+      {state === 'working' && (
+        <Text style={[styles.placeholder, { color: colors.muted }]}>
+          {`텍스트로 바꾸는 중 (${doneCount}/${texts.length})`}
+        </Text>
+      )}
+      {state === 'done' && !hasText && (
+        <Text style={[styles.placeholder, { color: colors.muted }]}>
+          알아들을 수 있는 말이 없었어요
+        </Text>
+      )}
+      {state === 'failed' && (
+        <>
+          <Text style={[styles.placeholder, { color: colors.muted }]}>
+            텍스트로 바꾸지 못했어요. PC의 변환 프로그램이 켜져 있고 같은 와이파이인지 확인해
+            주세요.
+          </Text>
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={retry}>
+            <Text style={styles.retry}>다시 시도</Text>
+          </Pressable>
+        </>
+      )}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', padding: 20, gap: 12 },
   title: { flex: 1, fontSize: 20, fontWeight: '700' },
   close: { fontSize: 17 },
   transcript: { flex: 1 },
-  transcriptContent: { paddingHorizontal: 20, paddingBottom: 20 },
+  transcriptContent: { paddingHorizontal: 20, paddingBottom: 20, gap: 16 },
+  paragraph: { gap: 4 },
+  text: { fontSize: 17, lineHeight: 26 },
+  retry: { fontSize: 16, fontWeight: '600', color: RED },
   placeholder: { fontSize: 16, lineHeight: 24 },
   player: { padding: 20, paddingBottom: 40, alignItems: 'center', gap: 8 },
   track: { alignSelf: 'stretch', height: 4, borderRadius: 2, overflow: 'hidden' },
