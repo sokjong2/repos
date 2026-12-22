@@ -50,12 +50,21 @@ export function RecordingDetail({ recording, onClose }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          style={({ pressed }) => [
+            styles.back,
+            { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+          ]}>
+          <View style={[styles.backArrow, { borderColor: colors.text }]} />
+          <AppText weight="semibold" style={[styles.backText, { color: colors.text }]}>
+            목록으로
+          </AppText>
+        </Pressable>
         <AppText weight="bold" accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
           {formatStartedAt(recording.startedAt)}
         </AppText>
-        <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}>
-          <AppText style={[styles.close, { color: colors.text }]}>닫기</AppText>
-        </Pressable>
       </View>
 
       <ScrollView style={styles.transcript} contentContainerStyle={styles.transcriptContent}>
@@ -139,9 +148,26 @@ function Transcript({ recording }: { recording: Recording }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 20, gap: 12 },
-  title: { flex: 1, fontSize: 20 },
-  close: { fontSize: 17 },
+  header: { padding: 20, gap: 18 },
+  back: {
+    alignSelf: 'flex-start',
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 18,
+    paddingRight: 20,
+    borderRadius: 24,
+  },
+  backArrow: {
+    width: 11,
+    height: 11,
+    borderLeftWidth: 2.5,
+    borderBottomWidth: 2.5,
+    transform: [{ rotate: '45deg' }],
+  },
+  backText: { fontSize: 17 },
+  title: { fontSize: 22 },
   transcript: { flex: 1 },
   transcriptContent: { paddingHorizontal: 20, paddingBottom: 20, gap: 16 },
   paragraph: { gap: 4 },
