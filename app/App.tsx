@@ -1,15 +1,22 @@
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppText, FONT_FILES } from './src/AppText';
 import { RecordingDetail } from './src/RecordingDetail';
 import { formatDuration, formatStartedAt } from './src/format';
 import { deleteExpiredRecordings, listRecordings, type Recording } from './src/recordings';
+import { showError } from './src/showError';
 import { RED, useColors } from './src/theme';
 import { useRecorder } from './src/useRecorder';
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts(FONT_FILES);
+  // 글꼴을 읽지 못하면 기본 글꼴로라도 쓸 수 있게 한다.
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <SafeAreaProvider>
       <RecorderScreen />
@@ -40,7 +47,7 @@ function RecorderScreen() {
       deleteExpiredRecordings();
       setRecordings(listRecordings());
     } catch (error) {
-      Alert.alert('녹음 목록을 불러오지 못했어요', String(error));
+      showError('녹음 목록을 불러오지 못했어요', '앱을 닫았다가 다시 열어 주세요.', error);
     }
   }, []);
   useEffect(() => {
@@ -68,13 +75,13 @@ function RecorderScreen() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <StatusBar style="auto" />
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <AppText weight="bold" accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         일상녹음기
-      </Text>
+      </AppText>
 
-      <Text style={[styles.notice, { color: colors.muted }]}>
+      <AppText style={[styles.notice, { color: colors.muted }]}>
         소리가 날 때만 저장하고, 7일이 지나면 자동으로 지워요
-      </Text>
+      </AppText>
 
       <FlatList
         style={styles.list}
@@ -82,7 +89,7 @@ function RecorderScreen() {
         data={recordings}
         keyExtractor={(item) => item.id}
         ListEmptyComponent={
-          <Text style={[styles.empty, { color: colors.muted }]}>아직 녹음이 없어요</Text>
+          <AppText style={[styles.empty, { color: colors.muted }]}>아직 녹음이 없어요</AppText>
         }
         renderItem={({ item }) => (
           <Pressable
@@ -93,21 +100,21 @@ function RecorderScreen() {
               styles.row,
               { backgroundColor: colors.card, opacity: busy ? 0.5 : pressed ? 0.7 : 1 },
             ]}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>
+            <AppText weight="semibold" style={[styles.rowTitle, { color: colors.text }]}>
               {formatStartedAt(item.startedAt)}
-            </Text>
-            <Text style={[styles.rowMeta, { color: colors.muted }]}>
+            </AppText>
+            <AppText style={[styles.rowMeta, { color: colors.muted }]}>
               {formatDuration(item.durationMs)}
-            </Text>
+            </AppText>
           </Pressable>
         )}
       />
 
       <View style={styles.controls}>
-        <Text style={[styles.timer, { color: colors.text }]}>
+        <AppText style={[styles.timer, { color: colors.text }]}>
           {formatDuration(recording ? recorder.elapsedMs : 0)}
-        </Text>
-        <Text style={[styles.status, { color: colors.muted }]}>{status}</Text>
+        </AppText>
+        <AppText style={[styles.status, { color: colors.muted }]}>{status}</AppText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={recording ? '녹음 끝내기' : '녹음 시작'}
@@ -134,16 +141,16 @@ function RecorderScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  title: { fontSize: 28, fontWeight: '700', paddingHorizontal: 20, paddingTop: 12 },
+  title: { fontSize: 28, paddingHorizontal: 20, paddingTop: 12 },
   notice: { fontSize: 14, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 20, paddingBottom: 16, gap: 10 },
   empty: { fontSize: 16, textAlign: 'center', marginTop: 80 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 16, gap: 12 },
-  rowTitle: { flex: 1, fontSize: 17, fontWeight: '600' },
+  rowTitle: { flex: 1, fontSize: 17 },
   rowMeta: { fontSize: 15, fontVariant: ['tabular-nums'] },
   controls: { alignItems: 'center', paddingTop: 12, paddingBottom: 20, gap: 8 },
-  timer: { fontSize: 44, fontWeight: '300', fontVariant: ['tabular-nums'] },
+  timer: { fontSize: 44, fontVariant: ['tabular-nums'] },
   status: { fontSize: 15 },
   recordButton: {
     width: 76,

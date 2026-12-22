@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking } from 'react-native';
 
 import { discardClip, saveClip } from './recordings';
+import { showError } from './showError';
 import { SoundGate } from './soundGate';
 import { transcribeAhead } from './transcribe';
 
@@ -85,7 +86,7 @@ export function useRecorder(onFinished: () => void) {
       const finishClip = await closeClip();
       await finishClip();
     } catch (error) {
-      Alert.alert('녹음을 저장하지 못했어요', String(error));
+      showError('녹음을 저장하지 못했어요', '아이폰의 저장 공간이 부족하지 않은지 확인해 주세요.', error);
     } finally {
       setLastResult(savedAny.current ? 'saved' : 'silent');
       setPhase('idle');
@@ -103,14 +104,14 @@ export function useRecorder(onFinished: () => void) {
       finishClip = await closeClip();
       if (phaseRef.current === 'recording') await openClip();
     } catch (error) {
-      Alert.alert('녹음이 중단됐어요', String(error));
+      showError('녹음이 중단됐어요', '중단되기 전까지의 녹음은 저장돼요. 다시 시작해 주세요.', error);
       // 이 함수가 끝난 뒤에 실행되어야 stop()이 rotation을 기다리다 멈추지 않는다.
       setTimeout(() => void stop(), 0);
     }
     try {
       await finishClip();
     } catch (error) {
-      Alert.alert('녹음을 저장하지 못했어요', String(error));
+      showError('녹음을 저장하지 못했어요', '아이폰의 저장 공간이 부족하지 않은지 확인해 주세요.', error);
     }
   }, [closeClip, openClip, stop]);
 
@@ -168,7 +169,11 @@ export function useRecorder(onFinished: () => void) {
       await activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
     } catch (error) {
       setPhase('idle');
-      Alert.alert('녹음을 시작하지 못했어요', String(error));
+      showError(
+        '녹음을 시작하지 못했어요',
+        '통화 중이거나 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.',
+        error
+      );
     }
   }, [openClip, setPhase]);
 

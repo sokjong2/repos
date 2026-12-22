@@ -34,7 +34,7 @@ export function useTranscript({ clips }: Recording) {
     setState('working');
     run().catch((error) => {
       if (signal.aborted) return;
-      console.warn('텍스트 변환 실패', error);
+      console.log('텍스트 변환 실패', error);
       setState('failed');
     });
     return () => controller.abort();

@@ -1,7 +1,8 @@
 import { useAudioPlaylist, useAudioPlaylistStatus } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AppText } from './AppText';
 import { formatClock, formatDuration, formatStartedAt } from './format';
 import type { Recording } from './recordings';
 import { RED, useColors } from './theme';
@@ -49,11 +50,11 @@ export function RecordingDetail({ recording, onClose }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+        <AppText weight="bold" accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
           {formatStartedAt(recording.startedAt)}
-        </Text>
+        </AppText>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}>
-          <Text style={[styles.close, { color: colors.text }]}>닫기</Text>
+          <AppText style={[styles.close, { color: colors.text }]}>닫기</AppText>
         </Pressable>
       </View>
 
@@ -66,10 +67,10 @@ export function RecordingDetail({ recording, onClose }: Props) {
           <View style={[styles.fill, { width: `${progress * 100}%` }]} />
         </View>
         <View style={styles.times}>
-          <Text style={[styles.time, { color: colors.muted }]}>{formatDuration(positionMs)}</Text>
-          <Text style={[styles.time, { color: colors.muted }]}>
+          <AppText style={[styles.time, { color: colors.muted }]}>{formatDuration(positionMs)}</AppText>
+          <AppText style={[styles.time, { color: colors.muted }]}>
             {formatDuration(recording.durationMs)}
-          </Text>
+          </AppText>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -101,34 +102,34 @@ function Transcript({ recording }: { recording: Recording }) {
       {recording.clips.map((clip, index) =>
         texts[index] ? (
           <View key={clip.uri} style={styles.paragraph}>
-            <Text style={[styles.time, { color: colors.muted }]}>
+            <AppText style={[styles.time, { color: colors.muted }]}>
               {formatClock(clip.startedAt)}
-            </Text>
-            <Text selectable style={[styles.text, { color: colors.text }]}>
+            </AppText>
+            <AppText selectable style={[styles.text, { color: colors.text }]}>
               {texts[index]}
-            </Text>
+            </AppText>
           </View>
         ) : null
       )}
 
       {state === 'working' && (
-        <Text style={[styles.placeholder, { color: colors.muted }]}>
+        <AppText style={[styles.placeholder, { color: colors.muted }]}>
           {`텍스트로 바꾸는 중 (${doneCount}/${texts.length})`}
-        </Text>
+        </AppText>
       )}
       {state === 'done' && !hasText && (
-        <Text style={[styles.placeholder, { color: colors.muted }]}>
+        <AppText style={[styles.placeholder, { color: colors.muted }]}>
           알아들을 수 있는 말이 없었어요
-        </Text>
+        </AppText>
       )}
       {state === 'failed' && (
         <>
-          <Text style={[styles.placeholder, { color: colors.muted }]}>
+          <AppText style={[styles.placeholder, { color: colors.muted }]}>
             텍스트로 바꾸지 못했어요. PC의 변환 프로그램이 켜져 있고 같은 와이파이인지 확인해
             주세요.
-          </Text>
+          </AppText>
           <Pressable accessibilityRole="button" hitSlop={12} onPress={retry}>
-            <Text style={styles.retry}>다시 시도</Text>
+            <AppText weight="semibold" style={styles.retry}>다시 시도</AppText>
           </Pressable>
         </>
       )}
@@ -139,13 +140,13 @@ function Transcript({ recording }: { recording: Recording }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', padding: 20, gap: 12 },
-  title: { flex: 1, fontSize: 20, fontWeight: '700' },
+  title: { flex: 1, fontSize: 20 },
   close: { fontSize: 17 },
   transcript: { flex: 1 },
   transcriptContent: { paddingHorizontal: 20, paddingBottom: 20, gap: 16 },
   paragraph: { gap: 4 },
   text: { fontSize: 17, lineHeight: 26 },
-  retry: { fontSize: 16, fontWeight: '600', color: RED },
+  retry: { fontSize: 16, color: RED },
   placeholder: { fontSize: 16, lineHeight: 24 },
   player: { padding: 20, paddingBottom: 40, alignItems: 'center', gap: 8 },
   track: { alignSelf: 'stretch', height: 4, borderRadius: 2, overflow: 'hidden' },
