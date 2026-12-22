@@ -97,6 +97,14 @@ export async function saveTranscript(clip: Clip, text: string): Promise<void> {
   await transcriptFile(clip).write(text);
 }
 
+/** 고른 녹음을 소리와 텍스트까지 모두 지운다. 되돌릴 수 없다. */
+export function deleteRecordings(ids: string[]): void {
+  for (const id of ids) {
+    const folder = openDirectory(id);
+    folder.delete();
+  }
+}
+
 /** 보관 기간이 지난 녹음을 지운다. */
 export function deleteExpiredRecordings(now = Date.now()): void {
   for (const entry of openDirectory().list()) {
