@@ -11,6 +11,7 @@ import { Alert, AppState, Linking } from 'react-native';
 
 import { discardClip, saveClip } from './recordings';
 import { SoundGate } from './soundGate';
+import { transcribeAhead } from './transcribe';
 
 type Phase = 'idle' | 'starting' | 'recording' | 'saving';
 /** listening: 소리를 기다림, sound: 소리를 저장하는 중, interrupted: 전화 등으로 멈춤 */
@@ -70,8 +71,9 @@ export function useRecorder(onFinished: () => void) {
         return;
       }
       if (!keep) return discardClip(uri);
-      await saveClip(startedAt.current, uri, clipStart, durationMillis);
+      const clip = await saveClip(startedAt.current, uri, clipStart, durationMillis);
       savedAny.current = true;
+      void transcribeAhead(clip);
     };
   }, [recorder]);
 

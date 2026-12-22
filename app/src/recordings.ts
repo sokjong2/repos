@@ -35,10 +35,12 @@ export async function saveClip(
   sourceUri: string,
   startedAt: Date,
   durationMs: number
-): Promise<void> {
+): Promise<Clip> {
   const folder = openDirectory(String(recordingStartedAt.getTime()));
   const name = `${startedAt.getTime()}-${Math.round(durationMs)}.m4a`;
-  await new File(sourceUri).move(new File(folder, name));
+  const target = new File(folder, name);
+  await new File(sourceUri).move(target);
+  return { uri: target.uri, startedAt, durationMs };
 }
 
 /** 소리가 없던 임시 파일을 지운다. */
