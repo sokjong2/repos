@@ -1,0 +1,126 @@
+import { useAudioPlaylist, useAudioPlaylistStatus } from 'expo-audio';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { formatDuration, formatStartedAt } from './format';
+import type { Recording } from './recordings';
+import { RED, useColors } from './theme';
+
+type Props = {
+  recording: Recording;
+  onClose: () => void;
+};
+
+export function RecordingDetail({ recording, onClose }: Props) {
+  const colors = useColors();
+  const playlist = useAudioPlaylist({
+    sources: recording.clips.map((clip) => ({ uri: clip.uri })),
+    updateInterval: 250,
+  });
+  const status = useAudioPlaylistStatus(playlist);
+  const [ended, setEnded] = useState(false);
+
+  useEffect(() => {
+    if (status.didJustFinish) setEnded(true);
+  }, [status.didJustFinish]);
+
+  const togglePlayback = () => {
+    if (status.playing) {
+      playlist.pause();
+      return;
+    }
+    if (ended) {
+      setEnded(false);
+      playlist.skipTo(0);
+    }
+    playlist.play();
+  };
+
+  // 조각들을 이어 붙인 하나의 녹음처럼 보이도록 앞선 조각의 길이를 더한다.
+  const previousMs = recording.clips
+    .slice(0, status.currentIndex)
+    .reduce((sum, clip) => sum + clip.durationMs, 0);
+  const positionMs = ended
+    ? recording.durationMs
+    : Math.min(previousMs + status.currentTime * 1000, recording.durationMs);
+  const progress = recording.durationMs > 0 ? positionMs / recording.durationMs : 0;
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          {formatStartedAt(recording.startedAt)}
+        </Text>
+        <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}>
+          <Text style={[styles.close, { color: colors.text }]}>닫기</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView style={styles.transcript} contentContainerStyle={styles.transcriptContent}>
+        <Text style={[styles.placeholder, { color: colors.muted }]}>
+          텍스트 변환은 아직 준비 중이에요
+        </Text>
+      </ScrollView>
+
+      <View style={[styles.player, { backgroundColor: colors.card }]}>
+        <View style={[styles.track, { backgroundColor: colors.track }]}>
+          <View style={[styles.fill, { width: `${progress * 100}%` }]} />
+        </View>
+        <View style={styles.times}>
+          <Text style={[styles.time, { color: colors.muted }]}>{formatDuration(positionMs)}</Text>
+          <Text style={[styles.time, { color: colors.muted }]}>
+            {formatDuration(recording.durationMs)}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={status.playing ? '일시정지' : '재생'}
+          onPress={togglePlayback}
+          style={({ pressed }) => [styles.playButton, { opacity: pressed ? 0.7 : 1 }]}>
+          {status.playing ? (
+            <View style={styles.pauseIcon}>
+              <View style={styles.pauseBar} />
+              <View style={styles.pauseBar} />
+            </View>
+          ) : (
+            <View style={styles.playIcon} />
+          )}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', padding: 20, gap: 12 },
+  title: { flex: 1, fontSize: 20, fontWeight: '700' },
+  close: { fontSize: 17 },
+  transcript: { flex: 1 },
+  transcriptContent: { paddingHorizontal: 20, paddingBottom: 20 },
+  placeholder: { fontSize: 16, lineHeight: 24 },
+  player: { padding: 20, paddingBottom: 40, alignItems: 'center', gap: 8 },
+  track: { alignSelf: 'stretch', height: 4, borderRadius: 2, overflow: 'hidden' },
+  fill: { height: 4, backgroundColor: RED },
+  times: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between' },
+  time: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  playButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: RED,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playIcon: {
+    marginLeft: 5,
+    borderTopWidth: 12,
+    borderBottomWidth: 12,
+    borderLeftWidth: 20,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: '#FFFFFF',
+  },
+  pauseIcon: { flexDirection: 'row', gap: 6 },
+  pauseBar: { width: 6, height: 22, borderRadius: 2, backgroundColor: '#FFFFFF' },
+});

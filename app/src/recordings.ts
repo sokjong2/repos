@@ -1,40 +1,89 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-export type Recording = {
+export type Clip = {
   uri: string;
   startedAt: Date;
   durationMs: number;
 };
 
-// 녹음 시각과 길이를 파일 이름(시작시각-길이.m4a)에 담아, 파일만으로 목록을 만든다.
-const FILE_NAME = /^(\d+)-(\d+)\.m4a$/;
+/** 시작 버튼부터 종료 버튼까지의 녹음 하나. 소리가 난 부분만 조각으로 들어 있다. */
+export type Recording = {
+  id: string;
+  startedAt: Date;
+  /** 조각 길이의 합 */
+  durationMs: number;
+  clips: Clip[];
+};
 
-function recordingsDirectory(): Directory {
-  const directory = new Directory(Paths.document, 'recordings');
+/** 보관 기간. 이보다 오래된 녹음은 자동으로 지운다. */
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+// 파일 이름만으로 목록을 만든다.
+// recordings/<녹음 시작 시각>/<조각 시작 시각>-<길이>.m4a (단위는 모두 ms)
+const FOLDER_NAME = /^\d+$/;
+const CLIP_NAME = /^(\d+)-(\d+)\.m4a$/;
+
+function openDirectory(...path: string[]): Directory {
+  const directory = new Directory(Paths.document, 'recordings', ...path);
   directory.create({ intermediates: true, idempotent: true });
   return directory;
 }
 
-/** 녹음이 끝난 임시 파일을 보관 폴더로 옮긴다. */
-export async function saveRecording(
+/** 소리가 담긴 임시 파일을 녹음 폴더로 옮긴다. */
+export async function saveClip(
+  recordingStartedAt: Date,
   sourceUri: string,
   startedAt: Date,
   durationMs: number
 ): Promise<void> {
+  const folder = openDirectory(String(recordingStartedAt.getTime()));
   const name = `${startedAt.getTime()}-${Math.round(durationMs)}.m4a`;
-  await new File(sourceUri).move(new File(recordingsDirectory(), name));
+  await new File(sourceUri).move(new File(folder, name));
+}
+
+/** 소리가 없던 임시 파일을 지운다. */
+export function discardClip(sourceUri: string): void {
+  const file = new File(sourceUri);
+  if (file.exists) file.delete();
 }
 
 /** 보관된 녹음을 최신순으로 돌려준다. */
 export function listRecordings(): Recording[] {
-  return recordingsDirectory()
+  return openDirectory()
     .list()
     .flatMap((entry) => {
-      const match = FILE_NAME.exec(entry.name);
+      if (!(entry instanceof Directory) || !FOLDER_NAME.test(entry.name)) return [];
+      const clips = listClips(entry);
+      if (clips.length === 0) return [];
+      return [
+        {
+          id: entry.name,
+          startedAt: new Date(Number(entry.name)),
+          durationMs: clips.reduce((sum, clip) => sum + clip.durationMs, 0),
+          clips,
+        },
+      ];
+    })
+    .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+}
+
+function listClips(folder: Directory): Clip[] {
+  return folder
+    .list()
+    .flatMap((entry) => {
+      const match = CLIP_NAME.exec(entry.name);
       if (!match) return [];
       return [
         { uri: entry.uri, startedAt: new Date(Number(match[1])), durationMs: Number(match[2]) },
       ];
     })
-    .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+}
+
+/** 보관 기간이 지난 녹음을 지운다. */
+export function deleteExpiredRecordings(now = Date.now()): void {
+  for (const entry of openDirectory().list()) {
+    if (!(entry instanceof Directory) || !FOLDER_NAME.test(entry.name)) continue;
+    if (now - Number(entry.name) > KEEP_MS) entry.delete();
+  }
 }

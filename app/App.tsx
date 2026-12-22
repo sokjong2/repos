@@ -1,16 +1,13 @@
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Alert, AppState, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { RecordingDetail } from './src/RecordingDetail';
 import { formatDuration, formatStartedAt } from './src/format';
-import { listRecordings, type Recording } from './src/recordings';
+import { deleteExpiredRecordings, listRecordings, type Recording } from './src/recordings';
+import { RED, useColors } from './src/theme';
 import { useRecorder } from './src/useRecorder';
-
-const light = { background: '#F6F5F2', card: '#FFFFFF', text: '#1D1C1A', muted: '#6B6862' };
-const dark = { background: '#141312', card: '#22201E', text: '#F3F1EC', muted: '#A09B93' };
-const RED = '#D93A2B';
 
 export default function App() {
   return (
@@ -20,23 +17,41 @@ export default function App() {
   );
 }
 
+function statusText(recorder: ReturnType<typeof useRecorder>): string {
+  switch (recorder.phase) {
+    case 'recording':
+      if (recorder.activity === 'interrupted') return '잠시 멈췄어요. 버튼을 누르면 끝나요';
+      return recorder.activity === 'sound' ? '소리를 녹음하고 있어요' : '소리를 기다리고 있어요';
+    case 'saving':
+      return '저장 중';
+    default:
+      if (recorder.lastResult === 'silent') return '소리가 없어서 저장하지 않았어요';
+      return recorder.lastResult === 'saved' ? '저장했어요' : '버튼을 눌러 녹음하세요';
+  }
+}
+
 function RecorderScreen() {
-  const colors = useColorScheme() === 'dark' ? dark : light;
+  const colors = useColors();
   const [recordings, setRecordings] = useState<Recording[]>([]);
-  const [selectedUri, setSelectedUri] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Recording | null>(null);
 
   const refresh = useCallback(() => {
     try {
+      deleteExpiredRecordings();
       setRecordings(listRecordings());
     } catch (error) {
       Alert.alert('녹음 목록을 불러오지 못했어요', String(error));
     }
   }, []);
-  useEffect(refresh, [refresh]);
+  useEffect(() => {
+    refresh();
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
 
   const recorder = useRecorder(refresh);
-  const player = useAudioPlayer(null, { updateInterval: 250 });
-  const playback = useAudioPlayerStatus(player);
   const busy = recorder.phase !== 'idle';
   const recording = recorder.phase === 'recording';
 
@@ -44,34 +59,11 @@ function RecorderScreen() {
     if (recording) {
       void recorder.stop();
     } else {
-      player.pause();
       void recorder.start();
     }
   };
 
-  const togglePlayback = async (item: Recording) => {
-    if (item.uri !== selectedUri) {
-      setSelectedUri(item.uri);
-      player.replace({ uri: item.uri });
-      player.play();
-    } else if (playback.playing) {
-      player.pause();
-    } else {
-      // 끝까지 들은 녹음은 처음부터 다시 재생한다.
-      if (playback.duration > 0 && playback.currentTime >= playback.duration - 0.1) {
-        await player.seekTo(0);
-      }
-      player.play();
-    }
-  };
-
-  const status = recorder.interrupted
-    ? '잠시 멈췄어요. 버튼을 누르면 저장돼요'
-    : recording
-      ? '녹음 중'
-      : recorder.phase === 'saving'
-        ? '저장 중'
-        : '버튼을 눌러 녹음하세요';
+  const status = statusText(recorder);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -80,47 +72,40 @@ function RecorderScreen() {
         일상녹음기
       </Text>
 
+      <Text style={[styles.notice, { color: colors.muted }]}>
+        소리가 날 때만 저장하고, 7일이 지나면 자동으로 지워요
+      </Text>
+
       <FlatList
         style={styles.list}
         contentContainerStyle={styles.listContent}
         data={recordings}
-        keyExtractor={(item) => item.uri}
+        keyExtractor={(item) => item.id}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: colors.muted }]}>아직 녹음이 없어요</Text>
         }
-        renderItem={({ item }) => {
-          const selected = item.uri === selectedUri;
-          const playing = selected && playback.playing;
-          const length = formatDuration(item.durationMs);
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${formatStartedAt(item.startedAt)} 녹음 ${playing ? '일시정지' : '재생'}`}
-              disabled={busy}
-              onPress={() => void togglePlayback(item)}
-              style={({ pressed }) => [
-                styles.row,
-                { backgroundColor: colors.card, opacity: busy ? 0.5 : pressed ? 0.7 : 1 },
-              ]}>
-              <View style={styles.rowText}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>
-                  {formatStartedAt(item.startedAt)}
-                </Text>
-                <Text style={[styles.rowMeta, { color: colors.muted }]}>
-                  {selected ? `${formatDuration(playback.currentTime * 1000)} / ${length}` : length}
-                </Text>
-              </View>
-              <Text style={[styles.rowAction, { color: playing ? RED : colors.text }]}>
-                {playing ? '일시정지' : '재생'}
-              </Text>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => setSelected(item)}
+            style={({ pressed }) => [
+              styles.row,
+              { backgroundColor: colors.card, opacity: busy ? 0.5 : pressed ? 0.7 : 1 },
+            ]}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              {formatStartedAt(item.startedAt)}
+            </Text>
+            <Text style={[styles.rowMeta, { color: colors.muted }]}>
+              {formatDuration(item.durationMs)}
+            </Text>
+          </Pressable>
+        )}
       />
 
       <View style={styles.controls}>
         <Text style={[styles.timer, { color: colors.text }]}>
-          {formatDuration(recording ? recorder.durationMs : 0)}
+          {formatDuration(recording ? recorder.elapsedMs : 0)}
         </Text>
         <Text style={[styles.status, { color: colors.muted }]}>{status}</Text>
         <Pressable
@@ -135,21 +120,28 @@ function RecorderScreen() {
           <View style={recording ? styles.stopIcon : styles.recordIcon} />
         </Pressable>
       </View>
+
+      <Modal
+        visible={selected !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setSelected(null)}>
+        {selected && <RecordingDetail recording={selected} onClose={() => setSelected(null)} />}
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  title: { fontSize: 28, fontWeight: '700', paddingHorizontal: 20, paddingVertical: 12 },
+  title: { fontSize: 28, fontWeight: '700', paddingHorizontal: 20, paddingTop: 12 },
+  notice: { fontSize: 14, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 20, paddingBottom: 16, gap: 10 },
   empty: { fontSize: 16, textAlign: 'center', marginTop: 80 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 16, gap: 12 },
-  rowText: { flex: 1, gap: 4 },
-  rowTitle: { fontSize: 17, fontWeight: '600' },
+  rowTitle: { flex: 1, fontSize: 17, fontWeight: '600' },
   rowMeta: { fontSize: 15, fontVariant: ['tabular-nums'] },
-  rowAction: { fontSize: 16, fontWeight: '600' },
   controls: { alignItems: 'center', paddingTop: 12, paddingBottom: 20, gap: 8 },
   timer: { fontSize: 44, fontWeight: '300', fontVariant: ['tabular-nums'] },
   status: { fontSize: 15 },
