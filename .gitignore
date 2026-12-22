@@ -1,0 +1,41 @@
+# 자동 커밋을 거쳐 공개 저장소에 올라가면 안 되는 파일
+
+# 녹음 파일
+*.m4a
+*.mp3
+*.wav
+*.aac
+*.ogg
+*.opus
+*.flac
+*.amr
+*.3gp
+*.caf
+*.webm
+recordings/
+
+# 비밀 키와 계정 정보
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+key.properties
+local.properties
+google-services.json
+GoogleService-Info.plist
+.claude/settings.local.json
+
+# 빌드 결과물
+node_modules/
+build/
+dist/
+.gradle/
+.dart_tool/
+.expo/
+.DS_Store
+Thumbs.db
