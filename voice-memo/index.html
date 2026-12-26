@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>음성 메모</title>
-<meta name="claude:search" content="버튼을 눌러 1분까지 녹음하고 바로 들어 보는 음성 메모 웹앱입니다. 노란 바탕에 카세트테이프 그림이 있고, 녹음하는 동안 테이프가 돌아갑니다. 녹음은 이 기기의 브라우저에만 저장됩니다. 음성 메모, 녹음기, voice memo, recorder.">
+<meta name="claude:search" content="버튼을 눌러 1분까지 녹음하고 바로 들어 보는 음성 메모 웹앱입니다. 노란 바탕에 카세트테이프 그림이 있고, 녹음하는 동안 테이프가 돌아갑니다. 말한 내용을 글로 바꿔 함께 보여 줍니다. 녹음과 글은 이 기기의 브라우저에만 저장됩니다. 음성 메모, 녹음기, voice memo, recorder.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
 <style>
 /* 1. 색: 여기만 바꿔도 앱 분위기가 달라집니다 */
@@ -42,6 +42,11 @@ h2 { font-size: 24px; margin: 36px 0 12px; }
 #address { display: block; font-size: 15px; overflow-wrap: anywhere; word-break: break-all; user-select: all; -webkit-user-select: all; }
 #copy { margin-top: 12px; width: 100%; border-radius: 12px; background: var(--ink); color: var(--card); font-weight: 700; }
 
+/* 글로 바꾸기 */
+.option { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 16px; cursor: pointer; }
+.option input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--red); }
+#live { background: var(--card); border-radius: 16px; padding: 14px 16px; margin: 8px 0 0; }
+
 /* 3. 버튼 */
 button { font: inherit; color: inherit; border: 0; cursor: pointer; min-height: 48px; }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -55,10 +60,11 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 /* 4. 녹음 목록 */
 #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 #list li {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   background: var(--card); border-radius: 16px; padding: 10px 10px 10px 16px;
 }
 #list div { flex: 1; min-width: 0; }
+#list p { flex: 1 0 100%; margin: 0; padding-right: 6px; overflow-wrap: anywhere; }
 #list small { display: block; font-size: 14px; }
 #list button { background: none; border-radius: 12px; padding: 0 12px; white-space: nowrap; }
 #list .play { background: var(--ink); color: var(--card); font-weight: 700; }
@@ -106,10 +112,13 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
     </div>
   </div>
 
+  <label class="option"><input type="checkbox" id="toText"><span id="toTextLabel">녹음하면서 글로도 바꾸기</span></label>
+  <p id="live" hidden></p>
+
   <h2>내 녹음</h2>
   <p id="empty">아직 녹음이 없습니다. 첫 한마디를 남겨 보세요.</p>
   <ul id="list"></ul>
-  <p><small>녹음은 이 기기의 브라우저에만 저장됩니다.</small></p>
+  <p><small>녹음과 글은 이 기기의 브라우저에만 저장됩니다. 글로 바꿀 때는 목소리가 브라우저의 음성 인식 서버(Apple, Google 등)로 전송될 수 있습니다.</small></p>
 </main>
 
 <script>
@@ -157,52 +166,135 @@ async function store(mode, work) {
   });
 }
 
+// ---------- 말을 글로 바꾸기: 브라우저의 음성 인식 ----------
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// 안드로이드는 마이크를 한 곳에서만 쓸 수 있어, 녹음 대신 글로만 받아씁니다.
+const isAndroid = /Android/.test(navigator.userAgent);
+
+function startListening() {
+  const listener = new Recognition();
+  listener.lang = "ko-KR";
+  listener.interimResults = true;      // 말하는 도중에도 글을 보여 줍니다.
+  listener.continuous = !isAndroid;    // 안드로이드는 한 문장씩 끊어 듣고 다시 시작합니다.
+
+  let done = "", now = "", active = true, problem = "", finish;
+  const finished = new Promise(resolve => { finish = resolve; });
+  const text = () => (done + " " + now).trim();
+
+  listener.onresult = event => {
+    now = [...event.results].map(result => result[0].transcript.trim()).join(" ");
+    $("live").textContent = text();
+  };
+  listener.onerror = event => {
+    if (event.error === "no-speech" || event.error === "aborted") return;
+    problem = event.error;
+    active = false;
+    if (problem === "not-allowed") say("글로 바꾸기가 허용되지 않았습니다.");
+  };
+  listener.onend = () => {
+    done = text();
+    now = "";
+    if (!active) return finish();
+    setTimeout(() => { // 말이 잠깐 끊기면 저절로 끝나므로 이어서 듣습니다.
+      if (!active) return finish();
+      try { listener.start(); } catch { finish(); }
+    }, 200);
+  };
+  listener.start();
+  $("live").textContent = "듣고 있습니다.";
+  $("live").hidden = false;
+
+  return {
+    problem: () => problem,
+    async stop() {
+      active = false;
+      try { listener.stop(); } catch {}
+      await Promise.race([finished, new Promise(resolve => setTimeout(resolve, 2000))]); // 마지막 말까지 기다리기
+      $("live").hidden = true;
+      return text();
+    },
+  };
+}
+
 // ---------- 녹음 ----------
-let recorder = null;
+let recorder = null; // 녹음 중일 때만 { stop }이 들어 있습니다.
 
 async function startRecording() {
   stopPlaying();
   $("record").disabled = true;
   say("마이크를 준비하고 있습니다.");
-  let audio, stream;
+  const wantText = $("toText").checked;
+  const wantSound = !(wantText && isAndroid);
+  let audio, stream, listener;
   try {
-    audio = new AudioContext();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true }); // 마이크 허락 받기
-    const meter = audio.createAnalyser();
-    meter.fftSize = 256;
-    audio.createMediaStreamSource(stream).connect(meter);
-
+    const samples = new Uint8Array(256);
     const pieces = [];
-    const current = new MediaRecorder(stream);
+    let meter, tape, loudest = 0;
+
+    if (wantSound) {
+      audio = new AudioContext();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true }); // 마이크 허락 받기
+      meter = audio.createAnalyser();
+      meter.fftSize = 256;
+      audio.createMediaStreamSource(stream).connect(meter);
+      tape = new MediaRecorder(stream);
+      tape.ondataavailable = event => pieces.push(event.data);
+      tape.start();
+    }
+    if (wantText) {
+      try { listener = startListening(); }
+      catch (error) { if (!wantSound) throw error; } // 글이 안 되어도 녹음은 계속합니다.
+    }
+
     const began = performance.now();
     const seconds = () => Math.min(MAX_SECONDS, (performance.now() - began) / 1000);
 
-    const timer = setInterval(() => {
-      const samples = new Uint8Array(meter.fftSize);
-      meter.getByteTimeDomainData(samples);
-      drawBars(samples);
-      $("time").textContent = clock(seconds());
-      if (seconds() >= MAX_SECONDS) stopRecording();
-    }, 80);
-
-    current.ondataavailable = event => pieces.push(event.data);
-    current.onstop = async () => {
-      const length = seconds();
+    const stop = async () => {
+      if (!recorder) return;
       recorder = null;
+      const length = seconds();
       clearInterval(timer);
-      stream.getTracks().forEach(track => track.stop()); // 마이크 끄기
-      audio.close();
+      $("record").disabled = true;
+      say("저장하고 있습니다.");
+      if (tape?.state === "recording") {
+        await new Promise(resolve => { tape.onstop = resolve; tape.stop(); });
+      }
+      stream?.getTracks().forEach(track => track.stop()); // 마이크 끄기
+      audio?.close();
       drawBars();
       document.body.classList.remove("recording");
       $("record").textContent = "녹음";
-      await saveMemo(new Blob(pieces, { type: current.mimeType }), length);
+      const text = listener ? await listener.stop() : "";
+      if (tape || text) {
+        const blob = tape ? new Blob(pieces, { type: tape.mimeType }) : null;
+        await saveMemo({ id: Date.now(), blob, seconds: length, text, wantText });
+        if (tape && wantText && loudest < 3) say("소리가 거의 녹음되지 않았습니다. '글로도 바꾸기'를 끄고 다시 해 보세요.");
+      } else {
+        say(listener?.problem() === "not-allowed"
+          ? "마이크가 허용되지 않았습니다. 방금 허용했다면 녹음을 한 번 더 눌러 주세요."
+          : "알아들은 말이 없습니다. 조금 더 크게 말해 보세요.");
+      }
+      $("record").disabled = false;
     };
-    current.start();
-    recorder = current;
+
+    const timer = setInterval(() => {
+      if (meter) {
+        meter.getByteTimeDomainData(samples);
+        loudest = Math.max(loudest, ...samples.map(value => Math.abs(value - 128)));
+        drawBars(samples);
+      }
+      $("time").textContent = clock(seconds());
+      const cutOff = tape ? tape.state !== "recording" : listener.problem(); // 전화 등으로 끊긴 경우
+      if (cutOff || seconds() >= MAX_SECONDS) stop();
+    }, 80);
+
+    recorder = { stop };
     document.body.classList.add("recording");
     $("record").textContent = "멈춤";
-    say("녹음 중입니다. 화면을 켜 두세요.");
+    say(wantSound ? "녹음 중입니다. 화면을 켜 두세요." : "받아쓰는 중입니다. 화면을 켜 두세요.");
   } catch (error) {
+    listener?.stop();
     stream?.getTracks().forEach(track => track.stop());
     audio?.close();
     say(error.name === "NotFoundError" ? "마이크를 찾지 못했습니다."
@@ -213,7 +305,7 @@ async function startRecording() {
 }
 
 function stopRecording() {
-  if (recorder?.state === "recording") recorder.stop();
+  recorder?.stop();
 }
 
 $("record").onclick = () => recorder ? stopRecording() : startRecording();
@@ -224,13 +316,12 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) stopR
 // ---------- 목록 ----------
 let memos = [];
 
-async function saveMemo(blob, seconds) {
-  const memo = { id: Date.now(), blob, seconds };
+async function saveMemo(memo) {
   memos.unshift(memo);
   showList();
   try {
     await store("readwrite", box => box.put(memo));
-    say("저장했습니다. 아래에서 들어 보세요.");
+    say("저장했습니다. 아래에서 확인해 보세요.");
   } catch {
     say("지금은 들을 수 있지만 저장하지 못했습니다. 창을 닫으면 사라집니다.");
   }
@@ -256,7 +347,14 @@ function showList() {
       { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
     row.querySelector("small").textContent = "길이 " + clock(memo.seconds);
 
+    if (memo.wantText) {
+      const words = document.createElement("p");
+      words.textContent = memo.text || "글로 바꾼 말이 없습니다.";
+      row.append(words);
+    }
+
     const play = row.querySelector(".play");
+    play.hidden = !memo.blob; // 글로만 받아쓴 메모는 들을 소리가 없습니다.
     play.onclick = () => playing?.button === play ? stopPlaying() : startPlaying(memo, play);
 
     const del = row.querySelector(".delete");
@@ -320,6 +418,20 @@ $("copy").onclick = async () => {
     $("copy").textContent = "위 주소를 길게 눌러 복사해 주세요";
   }
 };
+
+// ---------- 글로 바꾸기 선택 기억하기 ----------
+if (Recognition) {
+  if (isAndroid) $("toTextLabel").textContent = "녹음 대신 글로 받아쓰기";
+  let saved = null;
+  try { saved = localStorage.getItem("toText"); } catch {}
+  $("toText").checked = saved ? saved === "yes" : !isAndroid;
+  $("toText").onchange = () => {
+    try { localStorage.setItem("toText", $("toText").checked ? "yes" : "no"); } catch {}
+  };
+} else {
+  $("toText").disabled = true;
+  $("toTextLabel").textContent = "이 브라우저는 글로 바꾸기를 지원하지 않습니다";
+}
 
 // ---------- 시작: 저장된 녹음 불러오기 ----------
 drawBars();
