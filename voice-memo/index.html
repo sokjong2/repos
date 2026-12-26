@@ -35,6 +35,13 @@ h2 { font-size: 24px; margin: 36px 0 12px; }
 #time { font-size: 48px; line-height: 1; font-variant-numeric: tabular-nums; }
 #message { margin: 6px 0 0; }
 
+/* 마이크가 막힌 곳에서 열었을 때 보이는 안내 */
+#blocked { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 20px; }
+#blocked b { font-size: 20px; }
+#blocked p { margin: 6px 0 12px; }
+#address { display: block; font-size: 15px; overflow-wrap: anywhere; word-break: break-all; user-select: all; -webkit-user-select: all; }
+#copy { margin-top: 12px; width: 100%; border-radius: 12px; background: var(--ink); color: var(--card); font-weight: 700; }
+
 /* 3. 버튼 */
 button { font: inherit; color: inherit; border: 0; cursor: pointer; min-height: 48px; }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -67,6 +74,13 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 <body>
 <main>
   <h1>음성 메모</h1>
+
+  <section id="blocked" hidden>
+    <b>Claude 앱 안에서는 녹음할 수 없습니다</b>
+    <p>주소를 복사해 Safari나 Chrome 주소창에 붙여넣고, Claude에 로그인한 뒤 열어 주세요.</p>
+    <span id="address">https://claude.ai/artifact/DTN8m342DUBVN33ZixoJL8</span>
+    <button id="copy">주소 복사</button>
+  </section>
 
   <svg id="tape" viewBox="0 0 440 280" aria-hidden="true">
     <rect x="4" y="10" width="432" height="268" rx="22" fill="#120d03" opacity=".25"/>
@@ -192,7 +206,7 @@ async function startRecording() {
     stream?.getTracks().forEach(track => track.stop());
     audio?.close();
     say(error.name === "NotFoundError" ? "마이크를 찾지 못했습니다."
-      : error.name === "NotAllowedError" ? "마이크를 쓸 수 없습니다. 마이크를 허용하고, 앱 안에서 열었다면 Safari나 Chrome에서 열어 주세요."
+      : error.name === "NotAllowedError" ? "마이크가 허용되지 않았습니다. 방금 허용했다면 녹음을 한 번 더 눌러 주세요."
       : "이 브라우저에서는 녹음할 수 없습니다. https 주소인지 확인해 주세요.");
   }
   $("record").disabled = false;
@@ -284,6 +298,28 @@ function stopPlaying() {
   button.textContent = "듣기";
   document.body.classList.remove("playing");
 }
+
+// ---------- 마이크가 막힌 앱 안에서 열었는지 확인 ----------
+const showBlocked = () => { $("blocked").hidden = false; };
+
+// 앱 안의 화면은 브라우저 이름표(userAgent)가 Safari, Chrome과 다릅니다.
+const label = navigator.userAgent;
+if (/iPhone|iPad/.test(label) ? !/Safari\//.test(label) : /; wv\)/.test(label)) showBlocked();
+
+// Claude에서 열었다면 마이크를 쓸 수 있는지 물어봅니다.
+(async () => {
+  const permissions = await window.claude?.use?.("permissions");
+  if (await permissions?.state("microphone") === "unavailable") showBlocked();
+})().catch(() => {});
+
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("address").textContent);
+    $("copy").textContent = "복사했습니다";
+  } catch {
+    $("copy").textContent = "위 주소를 길게 눌러 복사해 주세요";
+  }
+};
 
 // ---------- 시작: 저장된 녹음 불러오기 ----------
 drawBars();
